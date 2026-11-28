@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23c2362b'/><g fill='none' stroke='%23fff' stroke-width='2'><rect x='5' y='6' width='6' height='8' rx='1'/><rect x='13' y='6' width='6' height='8' rx='1'/><rect x='21' y='6' width='6' height='8' rx='1'/><rect x='5' y='18' width='6' height='8' rx='1'/><rect x='13' y='18' width='6' height='8' rx='1'/><rect x='21' y='18' width='6' height='8' rx='1'/></g></svg>">
+<title>Pincode Checker</title>
+<script>try{var t=localStorage.getItem("pcc_theme");if(t!=="light")t="dark";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<meta name="description" content="Upload a lead Excel, get back cleaned pincodes with area, city, state and serviceability.">
+<style>
+:root{
+  color-scheme:light;
+  --paper:#f2f4f6; --surface:#ffffff; --ink:#14212e; --muted:#5c6b79; --rule:#d6dce2;
+  --post:#c2362b; --post-ink:#ffffff; --post-soft:#f8e6e3;
+  --yes:#12684a; --yes-bg:#dcf0e6; --no:#8f2f25; --no-bg:#f7e2de; --chk:#7a5600; --chk-bg:#faeec9;
+  --focus:#1d5fd1;
+}
+:root[data-theme="dark"]{
+    --paper:#0f1720; --surface:#16212c; --ink:#e7edf3; --muted:#90a1b1; --rule:#2a3947;
+    --post:#e0554a; --post-ink:#1a0805; --post-soft:#33191a;
+    --yes:#63d3a3; --yes-bg:#12332a; --no:#f29a8d; --no-bg:#3a1d1a; --chk:#efc766; --chk-bg:#382c10;
+    --focus:#6ea2ff;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:15px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:14px 20px 56px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.hidden{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+
+/* header */
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:2px}
+.theme{margin-left:auto;padding:5px 12px;font-size:13px}
+.pinmark{display:flex;gap:3px}
+.pinmark i{width:11px;height:15px;border:2px solid var(--post);border-radius:2px;display:block}
+h1{margin:0;font-size:21px;letter-spacing:-.01em;font-weight:700}
+.lede{margin:0 0 10px;font-size:14px;color:var(--muted);max-width:62ch}
+
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:8px}
+.tab{appearance:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);
+  font:inherit;font-weight:600;padding:6px 12px;cursor:pointer;margin-bottom:-1px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--post)}
+
+/* steps */
+.step{display:grid;grid-template-columns:34px 1fr;gap:0 12px;padding:12px 0;border-top:1px solid var(--rule)}
+.step:first-of-type{border-top:0;padding-top:2px}
+.step .n{width:24px;height:24px;border-radius:50%;border:2px solid var(--post);color:var(--post);font-weight:700;
+  display:flex;align-items:center;justify-content:center;font-size:13px;margin-top:1px}
+.step h2{margin:0 0 2px;font-size:15px}
+.step .sub{margin:0 0 8px;font-size:14px;color:var(--muted)}
+
+/* controls */
+button,.btn{font:inherit;font-weight:600;border-radius:4px;padding:6px 14px;cursor:pointer;border:1px solid var(--rule);
+  background:var(--surface);color:var(--ink)}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--post);border-color:var(--post);color:var(--post-ink)}
+button.primary:hover{filter:brightness(1.06)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.link{border:0;background:none;padding:0;color:var(--post);text-decoration:underline;font-weight:600}
+input[type=text],select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);
+  border-radius:4px;padding:6px 9px;max-width:100%}
+textarea{width:100%;min-height:90px;resize:vertical}
+label.chk{display:flex;gap:8px;align-items:flex-start;margin:3px 0;cursor:pointer}
+label.chk input{margin-top:4px}
+label.chk small{display:block;color:var(--muted)}
+.row{display:flex;gap:8px 10px;flex-wrap:wrap;align-items:center}
+.field{display:flex;flex-direction:column;gap:2px;min-width:180px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:0 18px;margin-bottom:8px}
+.field span{font-weight:600;font-size:13px}
+
+/* dropzone */
+.drop{border:2px dashed var(--rule);border-radius:6px;padding:12px 16px;text-align:center;background:var(--surface);
+  cursor:pointer;transition:border-color .15s,background .15s}
+.drop.over,.drop:hover{border-color:var(--post);background:var(--post-soft)}
+.drop strong{display:block;font-size:14.5px}
+.drop span{color:var(--muted)}
+
+/* stats */
+.stats{display:flex;flex-wrap:wrap;gap:0;margin:0 0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
+.stat{flex:1 1 110px;padding:6px 12px;border-right:1px solid var(--rule)}
+.stat:last-child{border-right:0}
+.stat b{display:block;font-size:18px;line-height:1.2}
+.stat span{color:var(--muted);font-size:12.5px}
+.stat.yes b{color:var(--yes)} .stat.no b{color:var(--no)} .stat.chk b{color:var(--chk)}
+
+/* progress */
+.bar{height:8px;border-radius:4px;background:var(--rule);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--post);transition:width .2s}
+
+/* tables */
+.tbl{overflow:auto;max-height:300px;border:1px solid var(--rule);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:4px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface);font-weight:700;border-bottom:2px solid var(--rule);z-index:1}
+tr:last-child td{border-bottom:0}
+td.wrapcell{white-space:normal;min-width:180px}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-weight:700;font-size:12.5px}
+.pill.yes{background:var(--yes-bg);color:var(--yes)} .pill.no{background:var(--no-bg);color:var(--no)}
+.pill.chk{background:var(--chk-bg);color:var(--chk)}
+.muted{color:var(--muted)}
+.note{color:var(--muted);font-size:13px;margin:6px 0 0}
+
+/* serviceable cities panel */
+.cities{border:1px solid var(--rule);border-radius:6px;background:var(--surface);padding:10px 14px;margin-bottom:10px}
+.cities h2{margin:0;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{display:inline-flex;align-items:center;gap:7px;background:var(--yes-bg);color:var(--yes);border-radius:4px;padding:3px 4px 3px 10px;font-weight:600}
+.chip small{font-weight:400;opacity:.85}
+.chip button{border:0;background:none;color:inherit;padding:0 6px;font-size:17px;line-height:1;font-weight:700}
+.empty{color:var(--muted);font-style:italic;margin:0}
+
+/* single pincode readout */
+.digits{display:inline-flex;gap:3px;vertical-align:middle}
+.digits i{font-style:normal;font-weight:700;width:19px;height:25px;border:1.5px solid var(--post);border-radius:2px;
+  display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--paper);
+  padding:10px 16px;border-radius:5px;max-width:90vw;z-index:9;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+footer{margin-top:20px;color:var(--muted);font-size:13px}
+@media (max-width:600px){ .step{grid-template-columns:1fr} .step .n{margin-bottom:8px} }
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="brand">
+  <div class="pinmark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <h1>Pincode Checker</h1>
+  <button class="theme" id="themeBtn" aria-label="Switch between light and dark mode"></button>
+</div>
+<p class="lede">Upload a leads file to get cleaned pincodes with area, city, state and serviceability. Leads with no pincode are left out.</p>
+
+<!-- serviceable cities -->
+<section class="cities" aria-labelledby="cities-h">
+  <div class="row" style="justify-content:space-between">
+    <h2 id="cities-h">Serviceable cities</h2>
+    <label class="chk" style="margin:0" title="For places that are not an official district, like Noida (district: Gautam Buddha Nagar)">
+      <input type="checkbox" id="loose"><span>Also match block and area names</span>
+    </label>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="row">
+    <input type="text" id="cityInput" list="cityList" placeholder="Lucknow  or  Lucknow, Uttar Pradesh" size="32" aria-label="City to add">
+    <datalist id="cityList"></datalist>
+    <button class="primary" id="addCity">Add city</button>
+    <button id="expCities">Export</button>
+    <button id="impCities">Import</button>
+    <input type="file" id="impFile" accept=".json,application/json" class="hidden">
+  </div>
+  <p class="note">Saved in this browser. Add several with a semicolon (Lucknow; Unnao). Add the state for names shared across states, like Aurangabad.</p>
+</section>
+
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" id="t-bulk" aria-selected="true" aria-controls="p-bulk">Check an Excel file</button>
+  <button class="tab" role="tab" id="t-quick" aria-selected="false" aria-controls="p-quick">Check a few pincodes</button>
+</div>
+
+<!-- BULK -->
+<section id="p-bulk" role="tabpanel" aria-labelledby="t-bulk">
+
+  <div class="step" id="s1">
+    <div class="n">1</div>
+    <div>
+      <h2>Upload your leads file</h2>
+      <p class="sub">Excel or CSV. It is read in your browser and never uploaded.</p>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a leads file">
+        <strong id="dropTitle">Drop the file here or click to choose</strong>
+        <span id="dropSub">.xlsx  .xls  .csv</span>
+      </div>
+      <input type="file" id="file" accept=".xlsx,.xls,.csv,.tsv,.txt" class="hidden">
+    </div>
+  </div>
+
+  <div class="step hidden" id="s2">
+    <div class="n">2</div>
+    <div>
+      <h2>Confirm the pincode column</h2>
+      <p class="sub" id="cfgSummary"></p>
+      <div class="row" style="margin-bottom:8px;align-items:flex-end">
+        <label class="field"><span>Sheet</span><select id="sheetSel"></select></label>
+        <label class="field"><span>Pincode column</span><select id="colSel"></select></label>
+        <button class="primary" id="goLookup">Look up pincodes</button>
+      </div>
+      <div class="opts">
+        <label class="chk" title="They never appear in the main result. This only stops them from being lost."><input type="checkbox" id="optNoPin" checked><span>Keep no-pincode leads on a separate sheet</span></label>
+        <label class="chk"><input type="checkbox" id="optSplit" checked><span>Split into Serviceable / Not Serviceable / Check sheets</span></label>
+        <label class="chk"><input type="checkbox" id="optAreas"><span>Add a column with every post office name</span></label>
+        <label class="chk" title="Off by default so the original stays visible next to the corrected one."><input type="checkbox" id="optOver"><span>Replace the original pincode column</span></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="step hidden" id="s3">
+    <div class="n">3</div>
+    <div>
+      <h2>Looking up pincodes</h2>
+      <p class="sub" id="progText">Starting…</p>
+      <div class="bar"><i id="progBar"></i></div>
+      <div class="row" style="margin-top:12px"><button id="cancelLookup">Stop</button></div>
+    </div>
+  </div>
+
+  <div class="step hidden" id="s4">
+    <div class="n">4</div>
+    <div style="min-width:0">
+      <h2>Tick serviceable cities, then download</h2>
+      <div class="stats" id="stats"></div>
+
+      <div id="failBox" class="hidden" style="margin-bottom:16px">
+        <span class="pill chk" id="failText"></span>
+        <button class="link" id="retryBtn" style="margin-left:8px">Retry these</button>
+      </div>
+
+      <h3 style="margin:0 0 6px;font-size:14px">Cities found in this file</h3>
+      <div class="tbl" id="cityTbl"></div>
+
+      <div class="row" style="margin:12px 0 8px">
+        <button class="primary" id="download">Download Excel</button>
+        <span class="muted" id="dlInfo"></span>
+      </div>
+
+      <h3 style="margin:10px 0 6px;font-size:14px">Preview of the result</h3>
+      <div class="tbl" id="preview"></div>
+      <p class="note" id="previewNote"></p>
+    </div>
+  </div>
+</section>
+
+<!-- QUICK -->
+<section id="p-quick" role="tabpanel" aria-labelledby="t-quick" class="hidden">
+  <p class="sub muted" style="margin:0 0 6px">Paste one pincode per line, or separate them with commas.</p>
+  <textarea id="quickIn" placeholder="226010&#10;226016&#10;209801" aria-label="Pincodes"></textarea>
+  <div class="row" style="margin:8px 0 10px"><button class="primary" id="quickGo">Look up</button></div>
+  <div class="tbl hidden" id="quickOut"></div>
+</section>
+
+<footer>Pincode data comes from the India Post pincode directory through api.postalpincode.in. City means the postal district.</footer>
+</div>
+
+<div class="toast hidden" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const API = 'https://api.postalpincode.in/pincode/';
+const LS_CITIES = 'pcc_cities_v1', LS_CACHE = 'pcc_cache_v1', LS_LOOSE = 'pcc_loose_v1';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+function lsGet(k, d){ try{ const v = JSON.parse(localStorage.getItem(k)); return v ?? d; }catch(e){ return d; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+
+let cities = lsGet(LS_CITIES, []);          // [{city, state}]
+let cache  = lsGet(LS_CACHE, {});           // pin -> [district, state, block, areas[]]
+let loose  = !!lsGet(LS_LOOSE, false);
+const memNF = new Set();
+let saveTimer = null;
+function scheduleCacheSave(){ clearTimeout(saveTimer); saveTimer = setTimeout(() => lsSet(LS_CACHE, cache), 600); }
+
+let toastTimer = null;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 4200);
+}
+
+/* ---------- pincode cleaning ---------- */
+// returns {t:'none'} | {t:'ok', pin} | {t:'bad'}
+function extractPin(v){
+  if(v === null || v === undefined) return {t:'none'};
+  let s = (typeof v === 'number') ? String(Math.round(v)) : String(v).trim();
+  if(!/\d/.test(s)) return {t:'none'};
+  let m = s.match(/(^|\D)([1-9]\d{2})[\s\-.]?(\d{3})(?!\d)/);
+  if(m) return {t:'ok', pin: m[2] + m[3]};
+  const digits = s.replace(/\D/g, '');
+  if(digits.length === 6 && digits[0] !== '0') return {t:'ok', pin: digits};
+  return {t:'bad'};
+}
+
+/* ---------- lookup ---------- */
+function mode(arr){
+  const c = {}; let best = '', n = 0;
+  arr.forEach(x => { x = String(x ?? '').trim(); if(!x || x === 'NA') return; c[x] = (c[x] || 0) + 1; if(c[x] > n){ n = c[x]; best = x; } });
+  return best;
+}
+function fixCase(s){ return (s && s === s.toUpperCase()) ? s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : s; }
+function unpack(a){ return {st:'ok', district:a[0], state:a[1], block:a[2], areas:a[3]}; }
+
+async function lookup(pin){
+  if(cache[pin]) return unpack(cache[pin]);
+  if(memNF.has(pin)) return {st:'nf'};
+  let lastErr = '';
+  for(let i = 0; i < 3; i++){
+    try{
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 12000);
+      const r = await fetch(API + pin, {signal: ctl.signal}); clearTimeout(to);
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(); const o = j && j[0];
+      if(o && o.Status === 'Success' && Array.isArray(o.PostOffice) && o.PostOffice.length){
+        const po = o.PostOffice;
+        const res = {st:'ok',
+          district: fixCase(mode(po.map(p => p.District))),
+          state: fixCase(mode(po.map(p => p.State))),
+          block: fixCase(mode(po.map(p => p.Block))),
+          areas: [...new Set(po.map(p => String(p.Name || '').trim()).filter(Boolean))]};
+        cache[pin] = [res.district, res.state, res.block, res.areas]; scheduleCacheSave();
+        return res;
+      }
+      if(o && /no records/i.test(o.Message || '')){ memNF.add(pin); return {st:'nf'}; }
+      throw new Error((o && o.Message) || 'Unexpected response');
+    }catch(e){ lastErr = e.name === 'AbortError' ? 'timeout' : String(e.message || e); await sleep(600 * (i + 1) * (i + 1)); }
+  }
+  return {st:'err', msg: lastErr};
+}
+
+async function runPool(items, worker, conc, onProg, isCancelled){
+  let i = 0, done = 0;
+  await Promise.all(Array.from({length: Math.min(conc, items.length)}, async () => {
+    while(!isCancelled()){
+      const idx = i++; if(idx >= items.length) break;
+      await worker(items[idx]); onProg(++done, items.length);
+    }
+  }));
+}
+
+/* ---------- serviceable matching ---------- */
+function matchEntry(e, res){
+  if(!res || res.st !== 'ok') return false;
+  if(e.state && norm(e.state) !== norm(res.state)) return false;
+  const c = norm(e.city);
+  if(c === norm(res.district)) return true;
+  if(loose){
+    if(res.block && c === norm(res.block)) return true;
+    if((res.areas || []).some(a => norm(a) === c)) return true;
+  }
+  return false;
+}
+const isServiceable = res => cities.some(e => matchEntry(e, res));
+
+/* ---------- cities panel ---------- */
+function addCities(text){
+  const parts = text.split(/[;\n]+/).map(s => s.trim()).filter(Boolean);
+  let added = 0;
+  parts.forEach(p => {
+    const [c, ...rest] = p.split(',');
+    const city = (c || '').trim(), state = rest.join(',').trim();
+    if(!city) return;
+    const key = norm(city) + '|' + norm(state);
+    if(!cities.some(e => norm(e.city) + '|' + norm(e.state) === key)){ cities.push({city, state}); added++; }
+  });
+  return added;
+}
+function renderChips(){
+  const box = $('#chips');
+  if(!cities.length){ box.innerHTML = '<p class="empty" style="margin:0">No cities yet. Add the ones you serve, or tick them after a file is checked.</p>'; return; }
+  box.innerHTML = cities.map((e, i) =>
+    `<span class="chip">${esc(e.city)}${e.state ? ` <small>${esc(e.state)}</small>` : ''}<button data-i="${i}" aria-label="Remove ${esc(e.city)}">×</button></span>`).join('');
+}
+function renderDatalist(extra){
+  const set = new Set();
+  Object.values(cache).forEach(a => { if(a[0]) set.add(a[0] + ', ' + a[1]); });
+  (extra || []).forEach(x => set.add(x));
+  $('#cityList').innerHTML = [...set].sort().slice(0, 1500).map(x => `<option value="${esc(x)}">`).join('');
+}
+function citiesChanged(){
+  lsSet(LS_CITIES, cities); renderChips();
+  if(S.results.size && !$('#s4').classList.contains('hidden')) refresh();
+  renderQuick();
+}
+
+/* ---------- state ---------- */
+const S = {fileName:'', wb:null, header:[], rows:[], pinCol:-1, parsed:[], results:new Map(), out:[], groups:[], cancel:false};
+
+/* ---------- file loading ---------- */
+async function handleFile(f){
+  if(!f) return;
+  if(typeof XLSX === 'undefined'){ toast('The Excel library did not load. Check your internet connection and refresh.'); return; }
+  try{
+    const buf = await f.arrayBuffer();
+    const wb = XLSX.read(buf, {type:'array', cellDates:true, raw:true});
+    S.fileName = f.name; S.wb = wb; S.results = new Map();
+    $('#sheetSel').innerHTML = wb.SheetNames.map(n => `<option>${esc(n)}</option>`).join('');
+    const first = wb.SheetNames.find(n => (XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, blankrows:false}).length > 1)) || wb.SheetNames[0];
+    $('#sheetSel').value = first;
+    $('#sheetSel').closest('label').classList.toggle('hidden', wb.SheetNames.length === 1);
+    $('#dropTitle').textContent = f.name;
+    $('#dropSub').textContent = 'Click or drop to replace';
+    loadSheet(first);
+    ['#s3','#s4'].forEach(s => $(s).classList.add('hidden'));
+  }catch(err){ toast('Could not read that file: ' + (err.message || err)); }
+}
+
+function loadSheet(name){
+  const ws = S.wb.Sheets[name];
+  const aoa = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:'', blankrows:false});
+  if(aoa.length < 2){ toast('That sheet has no lead rows.'); $('#s2').classList.add('hidden'); return; }
+  const width = aoa.reduce((m, r) => Math.max(m, r.length), 0);
+  S.header = Array.from({length: width}, (_, i) => String(aoa[0][i] ?? '').trim() || `Column ${i + 1}`);
+  S.rows = aoa.slice(1).map(r => { const x = r.slice(); while(x.length < width) x.push(''); return x; });
+  S.pinCol = detectPinCol();
+  $('#colSel').innerHTML = S.header.map((h, i) => {
+    const sample = S.rows.map(r => r[i]).find(v => String(v).trim() !== '');
+    return `<option value="${i}">${esc(h)}${sample !== undefined ? '  (e.g. ' + esc(String(sample).slice(0, 24)) + ')' : ''}</option>`;
+  }).join('');
+  $('#colSel').value = String(S.pinCol);
+  $('#s2').classList.remove('hidden');
+  recompute();
+}
+
+function detectPinCol(){
+  const sample = S.rows.slice(0, 300);
+  let best = 0, bestScore = -1;
+  S.header.forEach((h, c) => {
+    let valid = 0;
+    sample.forEach(r => { if(extractPin(r[c]).t === 'ok') valid++; });
+    let score = valid / Math.max(sample.length, 1);
+    if(/pin|zip|post(al)?[\s_\-]*code|postcode/i.test(h)) score += 1;
+    if(score > bestScore){ bestScore = score; best = c; }
+  });
+  return best;
+}
+
+function recompute(){
+  S.pinCol = Number($('#colSel').value);
+  S.parsed = S.rows.map(r => {
+    const p = extractPin(r[S.pinCol]);
+    if(p.t === 'ok'){ const raw = String(r[S.pinCol]).trim(); p.fixed = raw !== p.pin; }
+    return p;
+  });
+  const none = S.parsed.filter(p => p.t === 'none').length;
+  const bad = S.parsed.filter(p => p.t === 'bad').length;
+  const uniq = new Set(S.parsed.filter(p => p.t === 'ok').map(p => p.pin)).size;
+  $('#cfgSummary').innerHTML = `<span class="num">${S.rows.length.toLocaleString()}</span> leads in the file. <span class="num">${none.toLocaleString()}</span> have no pincode and will be left out. <span class="num">${uniq.toLocaleString()}</span> different pincodes to look up${bad ? `, and <span class="num">${bad}</span> with a malformed pincode that will be flagged` : ''}.`;
+}
+
+/* ---------- lookup run ---------- */
+async function startLookup(){
+  const pins = [...new Set(S.parsed.filter(p => p.t === 'ok').map(p => p.pin))]
+    .filter(p => { const r = S.results.get(p); return !r || r.st === 'err'; });
+  if(!pins.length && !S.results.size){ toast('No valid pincodes found in that column. Try a different column.'); return; }
+  S.cancel = false;
+  $('#s3').classList.remove('hidden'); $('#s4').classList.add('hidden');
+  $('#goLookup').disabled = true;
+  const upd = (d, t) => { $('#progText').textContent = `${d.toLocaleString()} of ${t.toLocaleString()} pincodes`; $('#progBar').style.width = (t ? d / t * 100 : 100) + '%'; };
+  upd(0, pins.length);
+  await runPool(pins, async pin => { S.results.set(pin, await lookup(pin)); }, 4, upd, () => S.cancel);
+  $('#goLookup').disabled = false;
+  $('#s3').classList.add('hidden');
+  buildGroups(); $('#s4').classList.remove('hidden'); refresh();
+  $('#s4').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function buildGroups(){
+  const g = new Map();
+  S.parsed.forEach(p => {
+    if(p.t !== 'ok') return;
+    const r = S.results.get(p.pin); if(!r || r.st !== 'ok') return;
+    const k = r.district + '|' + r.state;
+    if(!g.has(k)) g.set(k, {city:r.district, state:r.state, leads:0, pins:new Set(), rep:r});
+    const x = g.get(k); x.leads++; x.pins.add(p.pin);
+  });
+  S.groups = [...g.values()].sort((a, b) => b.leads - a.leads);
+  renderDatalist(S.groups.map(x => x.city + ', ' + x.state));
+}
+
+/* ---------- compute & render results ---------- */
+function computeOut(){
+  const memo = new Map();
+  const svc = pin => { if(!memo.has(pin)) memo.set(pin, isServiceable(S.results.get(pin))); return memo.get(pin); };
+  S.out = S.rows.map((r, i) => {
+    const p = S.parsed[i];
+    if(p.t === 'none') return {k:'none'};
+    if(p.t === 'bad') return {k:'bad', clean:'', area:'', all:'', city:'', state:'', svc:'Check', status:'Invalid pincode format'};
+    const res = S.results.get(p.pin);
+    if(res && res.st === 'ok') return {k:'ok', clean:p.pin, area:res.areas[0] || '', all:res.areas.join(', '), city:res.district, state:res.state, svc: svc(p.pin) ? 'Yes' : 'No', status: p.fixed ? 'Found (pincode corrected)' : 'Found'};
+    if(res && res.st === 'nf') return {k:'nf', clean:p.pin, area:'', all:'', city:'', state:'', svc:'Check', status:'Pincode not found'};
+    return {k:'err', clean:p.pin, area:'', all:'', city:'', state:'', svc:'Check', status:'Lookup failed, retry'};
+  });
+}
+
+const pill = v => `<span class="pill ${v === 'Yes' ? 'yes' : v === 'No' ? 'no' : 'chk'}">${v}</span>`;
+
+function refresh(){
+  computeOut();
+  const o = S.out;
+  const inc = o.filter(x => x.k !== 'none');
+  const cnt = v => inc.filter(x => x.svc === v).length;
+  const fails = o.filter(x => x.k === 'err').length;
+  $('#stats').innerHTML =
+    `<div class="stat"><b class="num">${S.rows.length.toLocaleString()}</b><span>Leads in file</span></div>` +
+    `<div class="stat"><b class="num">${(S.rows.length - inc.length).toLocaleString()}</b><span>Left out, no pincode</span></div>` +
+    `<div class="stat yes"><b class="num">${cnt('Yes').toLocaleString()}</b><span>Serviceable</span></div>` +
+    `<div class="stat no"><b class="num">${cnt('No').toLocaleString()}</b><span>Not serviceable</span></div>` +
+    `<div class="stat chk"><b class="num">${cnt('Check').toLocaleString()}</b><span>Check manually</span></div>`;
+  $('#failBox').classList.toggle('hidden', !fails);
+  if(fails) $('#failText').textContent = `${fails} lead${fails > 1 ? 's' : ''} could not be looked up (network or service issue)`;
+
+  // cities table
+  if(!S.groups.length){
+    $('#cityTbl').innerHTML = '<p class="empty" style="padding:0 14px">No pincodes were matched to a city.</p>';
+  }else{
+    $('#cityTbl').innerHTML = '<table><thead><tr><th style="width:44px"></th><th>City (district)</th><th>State</th><th>Leads</th><th>Pincodes</th></tr></thead><tbody>' +
+      S.groups.map((g, i) => `<tr><td><input type="checkbox" data-g="${i}" aria-label="Serviceable: ${esc(g.city)}" ${isServiceable(g.rep) ? 'checked' : ''}></td><td><b>${esc(g.city)}</b></td><td>${esc(g.state)}</td><td class="num">${g.leads.toLocaleString()}</td><td class="num">${g.pins.size.toLocaleString()}</td></tr>`).join('') +
+      '</tbody></table>';
+  }
+
+  // preview
+  const shown = []; for(let i = 0; i < o.length && shown.length < 150; i++){ if(o[i].k !== 'none') shown.push(i); }
+  $('#preview').innerHTML = '<table><thead><tr><th>Row</th><th>Original</th><th>Corrected</th><th>Area</th><th>City</th><th>State</th><th>Serviceable</th><th>Status</th></tr></thead><tbody>' +
+    shown.map(i => { const x = o[i];
+      return `<tr><td class="num muted">${i + 2}</td><td class="num">${esc(String(S.rows[i][S.pinCol]))}</td><td class="num"><b>${esc(x.clean)}</b></td><td>${esc(x.area)}</td><td>${esc(x.city)}</td><td>${esc(x.state)}</td><td>${pill(x.svc)}</td><td class="muted">${esc(x.status)}</td></tr>`; }).join('') + '</tbody></table>';
+  $('#previewNote').textContent = inc.length > shown.length ? `Showing the first ${shown.length} of ${inc.length.toLocaleString()} leads. The download has all of them.` : '';
+  $('#dlInfo').textContent = `${inc.length.toLocaleString()} leads will be in the result.`;
+}
+
+/* ---------- build & download workbook ---------- */
+function colWidths(aoa){
+  const w = [];
+  aoa.slice(0, 200).forEach(r => r.forEach((v, c) => { const l = String(v instanceof Date ? 'yyyy-mm-dd hh:mm' : v ?? '').length; w[c] = Math.max(w[c] || 8, Math.min(l + 2, 42)); }));
+  return w.map(x => ({wch: x}));
+}
+function makeSheet(aoa){
+  const ws = XLSX.utils.aoa_to_sheet(aoa, {cellDates:true});
+  ws['!cols'] = colWidths(aoa);
+  if(aoa.length && aoa[0].length) ws['!autofilter'] = {ref: XLSX.utils.encode_range({s:{r:0, c:0}, e:{r:aoa.length - 1, c:aoa[0].length - 1}})};
+  return ws;
+}
+function download(){
+  computeOut();
+  const withAreas = $('#optAreas').checked, over = $('#optOver').checked;
+  const newHead = ['Pincode (Clean)', 'Area', 'City / District', 'State', 'Serviceable', 'Pincode Status'];
+  if(withAreas) newHead.splice(2, 0, 'All Areas');
+  const head = [...S.header, ...newHead];
+  const all = [], yes = [], no = [], chk = [], nopin = [];
+  S.rows.forEach((r, i) => {
+    const x = S.out[i];
+    if(x.k === 'none'){ nopin.push(r); return; }
+    const row = r.slice();
+    if(over && x.clean) row[S.pinCol] = Number(x.clean);
+    const add = [x.clean ? Number(x.clean) : '', x.area]; if(withAreas) add.push(x.all);
+    add.push(x.city, x.state, x.svc, x.status);
+    const full = [...row, ...add];
+    all.push(full);
+    (x.svc === 'Yes' ? yes : x.svc === 'No' ? no : chk).push(full);
+  });
+  if(!all.length){ toast('There are no leads with a pincode to export.'); return; }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, makeSheet([head, ...all]), 'All Leads');
+  if($('#optSplit').checked){
+    if(yes.length) XLSX.utils.book_append_sheet(wb, makeSheet([head, ...yes]), 'Serviceable');
+    if(no.length)  XLSX.utils.book_append_sheet(wb, makeSheet([head, ...no]), 'Not Serviceable');
+    if(chk.length) XLSX.utils.book_append_sheet(wb, makeSheet([head, ...chk]), 'Check Manually');
+  }
+  if($('#optNoPin').checked && nopin.length) XLSX.utils.book_append_sheet(wb, makeSheet([S.header, ...nopin]), 'No Pincode');
+  const base = S.fileName.replace(/\.[^.]+$/, '') || 'leads';
+  XLSX.writeFile(wb, `${base} - pincode checked.xlsx`, {compression:true});
+  toast(`Downloaded ${all.length.toLocaleString()} leads.`);
+}
+
+/* ---------- quick check ---------- */
+const Q = {items:[]};
+const digitsHtml = p => p ? `<span class="digits">${p.split('').map(d => `<i>${d}</i>`).join('')}</span>` : '';
+async function quickCheck(){
+  const raw = $('#quickIn').value;
+  const tokens = [];
+  raw.split(/[\n,;\t]+/).map(s => s.trim()).filter(Boolean).forEach(t => {
+    if(/^\d{6}(\s+\d{6})+$/.test(t)) tokens.push(...t.split(/\s+/)); else tokens.push(t);
+  });
+  if(!tokens.length){ toast('Paste at least one pincode.'); return; }
+  $('#quickGo').disabled = true;
+  Q.items = tokens.map(t => ({input:t, p:extractPin(t), res:null}));
+  const pins = [...new Set(Q.items.filter(x => x.p.t === 'ok').map(x => x.p.pin))];
+  const got = new Map();
+  await runPool(pins, async pin => { got.set(pin, await lookup(pin)); }, 4, () => {}, () => false);
+  Q.items.forEach(x => { if(x.p.t === 'ok') x.res = got.get(x.p.pin); });
+  $('#quickGo').disabled = false;
+  renderDatalist(); renderQuick();
+}
+function renderQuick(){
+  if(!Q.items.length) return;
+  const box = $('#quickOut'); box.classList.remove('hidden');
+  box.innerHTML = '<table><thead><tr><th>You entered</th><th>Pincode</th><th>Area</th><th>City</th><th>State</th><th>Serviceable</th><th></th></tr></thead><tbody>' +
+    Q.items.map((x, i) => {
+      if(x.p.t === 'none') return `<tr><td>${esc(x.input)}</td><td colspan="6" class="muted">No pincode in this entry</td></tr>`;
+      if(x.p.t === 'bad') return `<tr><td>${esc(x.input)}</td><td colspan="6" class="muted">Not a valid 6-digit pincode</td></tr>`;
+      const r = x.res;
+      if(!r || r.st === 'nf') return `<tr><td>${esc(x.input)}</td><td>${digitsHtml(x.p.pin)}</td><td colspan="5" class="muted">Pincode not found</td></tr>`;
+      if(r.st === 'err') return `<tr><td>${esc(x.input)}</td><td>${digitsHtml(x.p.pin)}</td><td colspan="5" class="muted">Lookup failed (${esc(r.msg)}). Try again.</td></tr>`;
+      const s = isServiceable(r) ? 'Yes' : 'No';
+      return `<tr><td>${esc(x.input)}</td><td>${digitsHtml(x.p.pin)}</td><td class="wrapcell">${esc(r.areas.join(', '))}</td><td><b>${esc(r.district)}</b></td><td>${esc(r.state)}</td><td>${pill(s)}</td><td>${s === 'No' ? `<button class="link" data-q="${i}">Mark ${esc(r.district)} serviceable</button>` : ''}</td></tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+/* ---------- events ---------- */
+$('#drop').addEventListener('click', () => $('#file').click());
+$('#drop').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#file').click(); } });
+$('#file').addEventListener('change', e => { handleFile(e.target.files[0]); e.target.value = ''; });
+['dragenter', 'dragover'].forEach(ev => $('#drop').addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => $('#drop').addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
+$('#drop').addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+$('#sheetSel').addEventListener('change', e => { S.results = new Map(); loadSheet(e.target.value); $('#s4').classList.add('hidden'); });
+$('#colSel').addEventListener('change', () => { recompute(); $('#s4').classList.add('hidden'); });
+$('#goLookup').addEventListener('click', startLookup);
+$('#cancelLookup').addEventListener('click', () => { S.cancel = true; });
+$('#retryBtn').addEventListener('click', startLookup);
+$('#download').addEventListener('click', download);
+
+$('#cityTbl').addEventListener('change', e => {
+  const i = e.target.dataset.g; if(i === undefined) return;
+  const g = S.groups[Number(i)];
+  if(e.target.checked){ addCities(g.city + ', ' + g.state); }
+  else { cities = cities.filter(c => !matchEntry(c, g.rep)); }
+  citiesChanged();
+});
+
+$('#addCity').addEventListener('click', () => {
+  const v = $('#cityInput').value; if(!v.trim()) return;
+  const n = addCities(v); $('#cityInput').value = '';
+  if(!n) toast('Those cities are already on the list.');
+  citiesChanged();
+});
+$('#cityInput').addEventListener('keydown', e => { if(e.key === 'Enter') $('#addCity').click(); });
+$('#chips').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]'); if(!b) return;
+  cities.splice(Number(b.dataset.i), 1); citiesChanged();
+});
+$('#loose').checked = loose;
+$('#loose').addEventListener('change', e => { loose = e.target.checked; lsSet(LS_LOOSE, loose); citiesChanged(); });
+
+$('#expCities').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(cities, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'serviceable-cities.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+$('#impCities').addEventListener('click', () => $('#impFile').click());
+$('#impFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{
+    const list = JSON.parse(await f.text());
+    if(!Array.isArray(list)) throw new Error('not a list');
+    let n = 0; list.forEach(x => { if(x && x.city) n += addCities(x.city + (x.state ? ', ' + x.state : '')); });
+    toast(`Imported ${n} new ${n === 1 ? 'city' : 'cities'}.`); citiesChanged();
+  }catch(err){ toast('That file is not a serviceable-cities list.'); }
+});
+
+$('#quickGo').addEventListener('click', quickCheck);
+$('#quickOut').addEventListener('click', e => {
+  const b = e.target.closest('button[data-q]'); if(!b) return;
+  const x = Q.items[Number(b.dataset.q)]; addCities(x.res.district + ', ' + x.res.state); citiesChanged();
+});
+
+function setTab(which){
+  const bulk = which === 'bulk';
+  $('#p-bulk').classList.toggle('hidden', !bulk); $('#p-quick').classList.toggle('hidden', bulk);
+  $('#t-bulk').setAttribute('aria-selected', bulk); $('#t-quick').setAttribute('aria-selected', !bulk);
+}
+$('#t-bulk').addEventListener('click', () => setTab('bulk'));
+$('#t-quick').addEventListener('click', () => setTab('quick'));
+
+function paintTheme(){
+  const dark = document.documentElement.dataset.theme === 'dark';
+  $('#themeBtn').textContent = dark ? '\u2600 Light mode' : '\u263E Dark mode';
+}
+$('#themeBtn').addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next; try{ localStorage.setItem('pcc_theme', next); }catch(e){}
+  paintTheme();
+});
+paintTheme();
+renderChips(); renderDatalist();
+})();
+</script>
+</body>
+</html>

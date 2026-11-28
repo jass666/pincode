@@ -1,0 +1,3 @@
+# .gitignore - generated with the Git push script
+# Add one file name or pattern per line in the custom field below.
+.deploy_stamp
