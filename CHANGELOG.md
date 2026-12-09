@@ -4,6 +4,19 @@ All notable changes to Pincode Checker, newest first.
 
 ---
 
+## v1.4 - Add pincodes from a file
+
+**Date:** 09-12-2026
+
+- "Check pincodes" tab (renamed from "Check a few pincodes") now has an Add from file button and accepts a dropped file. Works with .xlsx, .xls, .csv, .tsv and .txt.
+- The pincode column is found automatically (by header name, else the column with the most valid pincodes). Files with no header, just a list of pincodes, also work.
+- Pincodes are cleaned the same way as the main tool, repeated ones are removed, and ones already in the box are not added twice. A toast reports how many were added and skipped.
+- Added a Clear button and a live count of pincodes in the box.
+
+Files Changed: index.html, README.md, CHANGELOG.md
+
+---
+
 ## v1.3 - Neutral wording
 
 **Date:** 28-11-2026
