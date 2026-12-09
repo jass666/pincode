@@ -150,10 +150,11 @@ footer{margin-top:20px;color:var(--muted);font-size:13px}
     <datalist id="cityList"></datalist>
     <button class="primary" id="addCity">Add city</button>
     <button id="expCities">Export</button>
-    <button id="impCities">Import</button>
-    <input type="file" id="impFile" accept=".json,application/json" class="hidden">
+    <button id="impCities" title="Import a .json list, or an Excel / CSV file of pincodes or city names">Import</button>
+    <input type="file" id="impFile" accept=".json,application/json,.xlsx,.xls,.csv,.tsv,.txt" class="hidden">
+    <span class="muted" id="impInfo"></span>
   </div>
-  <p class="note">Saved in this browser. Add several with a semicolon (Lucknow; Unnao). Add the state for names shared across states, like Aurangabad.</p>
+  <p class="note">Saved in this browser. Add several with a semicolon (Lucknow; Unnao). Import takes a saved .json list, or an Excel / CSV file of pincodes (their cities are added) or city names. Add the state for names shared across states, like Aurangabad.</p>
 </section>
 
 <div class="tabs" role="tablist">
@@ -343,7 +344,7 @@ function matchEntry(e, res){
   if(e.state && norm(e.state) !== norm(res.state)) return false;
   const c = norm(e.city);
   if(c === norm(res.district)) return true;
-  if(loose){
+  if(loose || e.area){
     if(res.block && c === norm(res.block)) return true;
     if((res.areas || []).some(a => norm(a) === c)) return true;
   }
@@ -352,7 +353,7 @@ function matchEntry(e, res){
 const isServiceable = res => cities.some(e => matchEntry(e, res));
 
 /* ---------- cities panel ---------- */
-function addCities(text){
+function addCities(text, area){
   const parts = text.split(/[;\n]+/).map(s => s.trim()).filter(Boolean);
   let added = 0;
   parts.forEach(p => {
@@ -360,7 +361,9 @@ function addCities(text){
     const city = (c || '').trim(), state = rest.join(',').trim();
     if(!city) return;
     const key = norm(city) + '|' + norm(state);
-    if(!cities.some(e => norm(e.city) + '|' + norm(e.state) === key)){ cities.push({city, state}); added++; }
+    const ex = cities.find(e => norm(e.city) + '|' + norm(e.state) === key);
+    if(!ex){ cities.push(area ? {city, state, area:true} : {city, state}); added++; }
+    else if(area && !ex.area){ ex.area = true; }
   });
   return added;
 }
@@ -368,7 +371,7 @@ function renderChips(){
   const box = $('#chips');
   if(!cities.length){ box.innerHTML = '<p class="empty" style="margin:0">No cities yet. Add the ones you serve, or tick them after a file is checked.</p>'; return; }
   box.innerHTML = cities.map((e, i) =>
-    `<span class="chip">${esc(e.city)}${e.state ? ` <small>${esc(e.state)}</small>` : ''}<button data-i="${i}" aria-label="Remove ${esc(e.city)}">×</button></span>`).join('');
+    `<span class="chip"${e.area ? ' title="Also matches post offices and blocks with this name"' : ''}>${esc(e.city)}${e.state ? ` <small>${esc(e.state)}</small>` : ''}<button data-i="${i}" aria-label="Remove ${esc(e.city)}">×</button></span>`).join('');
 }
 function renderDatalist(extra){
   const set = new Set();
@@ -650,13 +653,74 @@ $('#expCities').addEventListener('click', () => {
 $('#impCities').addEventListener('click', () => $('#impFile').click());
 $('#impFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if(!f) return;
-  try{
-    const list = JSON.parse(await f.text());
-    if(!Array.isArray(list)) throw new Error('not a list');
-    let n = 0; list.forEach(x => { if(x && x.city) n += addCities(x.city + (x.state ? ', ' + x.state : '')); });
-    toast(`Imported ${n} new ${n === 1 ? 'city' : 'cities'}.`); citiesChanged();
-  }catch(err){ toast('That file is not a serviceable-cities list.'); }
+  if(/\.json$/i.test(f.name) || f.type === 'application/json'){
+    try{
+      const list = JSON.parse(await f.text());
+      if(!Array.isArray(list)) throw new Error('not a list');
+      let n = 0; list.forEach(x => { if(x && x.city) n += addCities(x.city + (x.state ? ', ' + x.state : ''), !!x.area); });
+      toast(`Imported ${n} new ${n === 1 ? 'city' : 'cities'}.`); citiesChanged();
+    }catch(err){ toast('That file is not a serviceable-cities list.'); }
+  } else importCitiesFromSheet(f);
 });
+
+/* Excel / CSV import: a pincode column (cities are looked up) and / or a city column (+ optional state column) */
+async function importCitiesFromSheet(f){
+  if(typeof XLSX === 'undefined'){ toast('The Excel library did not load. Check your internet connection and refresh.'); return; }
+  const info = $('#impInfo'), btn = $('#impCities');
+  try{
+    const wb = XLSX.read(await f.arrayBuffer(), {type:'array', raw:true});
+    const pins = new Set(), direct = [];
+    wb.SheetNames.forEach(name => {
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:true, defval:'', blankrows:false});
+      if(!aoa.length) return;
+      const head = (aoa[0] || []).map(h => String(h ?? '').trim());
+      const width = aoa.reduce((m, r) => Math.max(m, r.length), 0);
+      const find = re => { for(let c = 0; c < width; c++) if(re.test(head[c] || '')) return c; return -1; };
+      let pinC = find(/pin|zip|post(al)?[\s_\-]*code/i);
+      const cityC = find(/^(city|cities|district|town|serviceable)/i);
+      const stateC = find(/state/i);
+      if(pinC < 0 && cityC < 0){
+        // no recognisable headers: use the column that is mostly pincodes
+        let bestR = 0.5;
+        for(let c = 0; c < width; c++){
+          let valid = 0, filled = 0;
+          aoa.forEach(r => { if(String(r[c] ?? '').trim() !== ''){ filled++; if(extractPin(r[c]).t === 'ok') valid++; } });
+          if(filled && valid / filled >= bestR){ bestR = valid / filled; pinC = c; }
+        }
+      }
+      if(pinC >= 0) aoa.forEach(r => { const p = extractPin(r[pinC]); if(p.t === 'ok') pins.add(p.pin); });
+      if(cityC >= 0) aoa.slice(1).forEach(r => {
+        const c = String(r[cityC] ?? '').trim(); if(!c) return;
+        const st = stateC >= 0 ? String(r[stateC] ?? '').trim() : '';
+        direct.push(c.replace(/[;,]+/g, ' ').trim() + (st ? ', ' + st : ''));
+      });
+      if(pinC < 0 && cityC < 0){
+        // plain list of city names in the first column
+        aoa.forEach((r, i) => {
+          const c = String(r[0] ?? '').trim();
+          if(!c || (i === 0 && /^(city|cities|district|town|name)$/i.test(c))) return;
+          direct.push(c.replace(/[;,]+/g, ' ').trim());
+        });
+      }
+    });
+    let added = direct.length ? addCities(direct.join(';')) : 0;
+    let nf = 0, fail = 0, total = pins.size;
+    if(total){
+      btn.disabled = true;
+      const list = [...pins];
+      await runPool(list, async pin => {
+        const r = await lookup(pin);
+        if(r.st === 'ok') added += addCities(r.district + ', ' + r.state);
+        else if(r.st === 'nf') nf++; else fail++;
+      }, 4, (d, n) => { info.textContent = `Looking up ${d} of ${n} pincodes…`; }, () => false);
+      btn.disabled = false; info.textContent = '';
+    }
+    if(!total && !direct.length){ toast('No pincodes or city names found in that file.'); return; }
+    citiesChanged();
+    toast(`Added ${added} new ${added === 1 ? 'city' : 'cities'}` + (total ? ` from ${total} pincode${total === 1 ? '' : 's'}` : '') +
+      (nf ? `, ${nf} not found` : '') + (fail ? `, ${fail} failed (try again)` : '') + '.');
+  }catch(err){ $('#impCities').disabled = false; info.textContent = ''; toast('Could not read that file: ' + (err.message || err)); }
+}
 
 $('#quickGo').addEventListener('click', quickCheck);
 $('#quickOut').addEventListener('click', e => {
@@ -734,6 +798,13 @@ $('#themeBtn').addEventListener('click', () => {
   paintTheme();
 });
 paintTheme();
+/* Built-in local places, added once. They match the postal district, block or any post office name,
+   so Sandila (district Hardoi) and Itaunja (block of Lucknow / Barabanki) are caught too. */
+(function seedLocal(){
+  if(lsGet('pcc_seed_v1', false)) return;
+  ['Lucknow', 'Barabanki', 'Sandila', 'Itaunja'].forEach(c => addCities(c + ', Uttar Pradesh', true));
+  lsSet(LS_CITIES, cities); lsSet('pcc_seed_v1', true);
+})();
 renderChips(); renderDatalist();
 })();
 </script>

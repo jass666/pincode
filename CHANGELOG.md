@@ -4,6 +4,31 @@ All notable changes to Pincode Checker, newest first.
 
 ---
 
+## v1.6 - Local places built in
+
+**Date:** 09-12-2026
+
+- Lucknow, Barabanki, Sandila and Itaunja (all Uttar Pradesh) are added to the Serviceable cities list once, on first load after this update.
+- These four match the postal district, block or any post office name, even with "Also match block and area names" off. Sandila (district Hardoi) and Itaunja (block of Lucknow / Barabanki) are now caught.
+- Other cities behave as before. Chips for these four show a hover note, and the flag is kept in Export and Import.
+
+Files Changed: index.html, README.md, CHANGELOG.md
+
+---
+
+## v1.5 - Import serviceable cities from Excel or CSV
+
+**Date:** 09-12-2026
+
+- The Serviceable cities Import button now takes .xlsx, .xls, .csv, .tsv and .txt files as well as the saved .json list.
+- A file of pincodes works: each pincode is looked up and its city (district) and state are added to the list. Repeated pincodes are looked up once.
+- A file with a City (or District) column, and an optional State column, adds those cities directly. A plain one-column list of city names also works.
+- Cities already on the list are not added twice. A toast reports how many cities were added and how many pincodes were not found or failed.
+
+Files Changed: index.html, README.md, CHANGELOG.md
+
+---
+
 ## v1.4 - Add pincodes from a file
 
 **Date:** 09-12-2026
