@@ -193,8 +193,8 @@ footer{margin-top:20px;color:var(--muted);font-size:13px}
         <label class="chk" title="They never appear in the main result. This only stops them from being lost."><input type="checkbox" id="optNoPin" checked><span>Keep no-pincode leads on a separate sheet</span></label>
         <label class="chk"><input type="checkbox" id="optSplit" checked><span>Split into Serviceable / Not Serviceable / Check sheets</span></label>
         <label class="chk"><input type="checkbox" id="optAreas"><span>Add a column with every post office name</span></label>
-        <label class="chk" title="Off by default so the original stays visible next to the corrected one."><input type="checkbox" id="optOver"><span>Replace the original pincode column</span></label>
-        <label class="chk hidden" id="optPhoneWrap" title="Off by default so the original stays visible next to the cleaned one."><input type="checkbox" id="optPhoneOver"><span>Replace the original phone column</span></label>
+        <label class="chk" title="On: the corrected pincode goes into the original column and no extra column is added. Off: the original stays and a Pincode (Clean) column is added."><input type="checkbox" id="optOver" checked><span>Replace the original pincode column</span></label>
+        <label class="chk hidden" id="optPhoneWrap" title="On: the 10-digit number goes into the original column and no extra column is added. Off: the original stays and a Phone (Clean) column is added."><input type="checkbox" id="optPhoneOver" checked><span>Replace the original phone column</span></label>
       </div>
     </div>
   </div>
@@ -606,12 +606,15 @@ function makeSheet(aoa){
 function download(){
   computeOut();
   const withAreas = $('#optAreas').checked, over = $('#optOver').checked;
-  const newHead = ['Pincode (Clean)', 'Area', 'City / District', 'State', 'Serviceable', 'Pincode Status'];
-  if(withAreas) newHead.splice(2, 0, 'All Areas');
   const ph = S.phoneCol >= 0, phOver = ph && $('#optPhoneOver').checked;
-  const phHead = ['Phone (Clean)', 'Phone Status'];
+  const newHead = [];
+  if(!over) newHead.push('Pincode (Clean)');
+  newHead.push('Area');
+  if(withAreas) newHead.push('All Areas');
+  newHead.push('City / District', 'State', 'Serviceable', 'Pincode Status');
+  const phHead = phOver ? ['Phone Status'] : ['Phone (Clean)', 'Phone Status'];
   if(ph) newHead.push(...phHead);
-  const phCells = i => [S.phones[i].num ? Number(S.phones[i].num) : '', phoneStatus(S.phones[i])];
+  const phCells = i => { const p = S.phones[i], st = phoneStatus(p); return phOver ? [st] : [p.num ? Number(p.num) : '', st]; };
   const phApply = (row, i) => { if(phOver && S.phones[i].num) row[S.phoneCol] = Number(S.phones[i].num); };
   const head = [...S.header, ...newHead];
   const all = [], yes = [], no = [], chk = [], nopin = [];
@@ -621,7 +624,8 @@ function download(){
     const row = r.slice();
     if(over && x.clean) row[S.pinCol] = Number(x.clean);
     phApply(row, i);
-    const add = [x.clean ? Number(x.clean) : '', x.area]; if(withAreas) add.push(x.all);
+    const add = []; if(!over) add.push(x.clean ? Number(x.clean) : '');
+    add.push(x.area); if(withAreas) add.push(x.all);
     add.push(x.city, x.state, x.svc, x.status);
     if(ph) add.push(...phCells(i));
     const full = [...row, ...add];

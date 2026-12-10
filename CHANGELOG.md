@@ -4,6 +4,19 @@ All notable changes to Pincode Checker, newest first.
 
 ---
 
+## v1.8 - No repeated columns
+
+**Date:** 10-12-2026
+
+- The downloaded Excel no longer repeats data. The corrected pincode and the 10-digit phone now replace the original POST CODE and PHONE columns in place, so Pincode (Clean) and Phone (Clean) are no longer added.
+- "Replace the original pincode column" and "Replace the original phone column" are now ticked by default. Untick either one to keep the original and get the (Clean) column next to it, as before.
+- Added the Phone Status column to the same output, and the "No Pincode" sheet follows the same rule.
+- README updated with the phone cleaning rules and the new column behaviour.
+
+Files Changed: index.html, README.md, CHANGELOG.md
+
+---
+
 ## v1.7 - Phone numbers standardised to 10 digits
 
 **Date:** 10-12-2026
@@ -15,7 +28,7 @@ All notable changes to Pincode Checker, newest first.
 - Two columns are added to the download: Phone (Clean) and Phone Status (OK, Standardised, Multiple numbers first used, Invalid number, Check does not start with 6-9, No phone number). Leads on the No Pincode sheet get them as well.
 - New option "Replace the original phone column", off by default. The result preview shows Phone, Phone (Clean) and Phone Status, and the step 2 summary counts how many numbers will be standardised.
 
-Files Changed: index.html, CHANGELOG.md
+Files Changed: index.html, README.md, CHANGELOG.md
 
 ---
 
