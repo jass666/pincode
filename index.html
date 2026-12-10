@@ -134,7 +134,7 @@ footer{margin-top:20px;color:var(--muted);font-size:13px}
   <h1>Pincode Checker</h1>
   <button class="theme" id="themeBtn" aria-label="Switch between light and dark mode"></button>
 </div>
-<p class="lede">Upload a leads file to get cleaned pincodes with area, city, state and serviceability. Leads with no pincode are left out.</p>
+<p class="lede">Upload a leads file to get cleaned pincodes with area, city, state and serviceability, and phone numbers standardised to 10 digits. Leads with no pincode are left out.</p>
 
 <!-- serviceable cities -->
 <section class="cities" aria-labelledby="cities-h">
@@ -181,11 +181,12 @@ footer{margin-top:20px;color:var(--muted);font-size:13px}
   <div class="step hidden" id="s2">
     <div class="n">2</div>
     <div>
-      <h2>Confirm the pincode column</h2>
+      <h2>Confirm the pincode and phone columns</h2>
       <p class="sub" id="cfgSummary"></p>
       <div class="row" style="margin-bottom:8px;align-items:flex-end">
         <label class="field"><span>Sheet</span><select id="sheetSel"></select></label>
         <label class="field"><span>Pincode column</span><select id="colSel"></select></label>
+        <label class="field" title="+91, 91, 0091 and a leading 0 are removed so every number is 10 digits"><span>Phone column</span><select id="phoneSel"></select></label>
         <button class="primary" id="goLookup">Look up pincodes</button>
       </div>
       <div class="opts">
@@ -193,6 +194,7 @@ footer{margin-top:20px;color:var(--muted);font-size:13px}
         <label class="chk"><input type="checkbox" id="optSplit" checked><span>Split into Serviceable / Not Serviceable / Check sheets</span></label>
         <label class="chk"><input type="checkbox" id="optAreas"><span>Add a column with every post office name</span></label>
         <label class="chk" title="Off by default so the original stays visible next to the corrected one."><input type="checkbox" id="optOver"><span>Replace the original pincode column</span></label>
+        <label class="chk hidden" id="optPhoneWrap" title="Off by default so the original stays visible next to the cleaned one."><input type="checkbox" id="optPhoneOver"><span>Replace the original phone column</span></label>
       </div>
     </div>
   </div>
@@ -292,6 +294,38 @@ function extractPin(v){
   return {t:'bad'};
 }
 
+/* ---------- phone cleaning ---------- */
+// Removes +91 / 91 / 0091 / 091 / a leading 0 and keeps a 10-digit number. Returns '' when it cannot.
+// The country code is only removed when exactly 10 digits remain, so a real number that starts
+// with 91 (like 9198765432) is never cut.
+function cleanOnePhone(s){
+  let d = String(s).replace(/\.0+$/, '').replace(/\D/g, '');
+  if(d.length === 14 && d.startsWith('0091')) d = d.slice(4);
+  else if(d.length === 13 && d.startsWith('091')) d = d.slice(3);
+  else if(d.length === 13 && d.startsWith('910')) d = d.slice(3);
+  else if(d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if(d.length === 11 && d[0] === '0') d = d.slice(1);
+  return (d.length === 10 && d[0] !== '0') ? d : '';
+}
+// returns {t:'none'} | {t:'bad'} | {t:'ok'|'odd', num, fixed, multi}
+function extractPhone(v){
+  if(v === null || v === undefined || v instanceof Date) return {t:'none'};
+  let s = (typeof v === 'number') ? String(Math.round(v)) : String(v).trim();
+  if(/^\d+(\.\d+)?e\+?\d+$/i.test(s)) s = String(Math.round(Number(s)));
+  if(!/\d/.test(s)) return {t:'none'};
+  const good = s.split(/[\/,;|\n]+/).filter(x => /\d/.test(x)).map(cleanOnePhone).filter(Boolean);
+  if(!good.length) return {t:'bad'};
+  const num = good[0];
+  return {t: /^[6-9]/.test(num) ? 'ok' : 'odd', num, fixed: s !== num, multi: new Set(good).size > 1};
+}
+function phoneStatus(p){
+  if(p.t === 'none') return 'No phone number';
+  if(p.t === 'bad') return 'Invalid number';
+  if(p.multi) return 'Multiple numbers, first used';
+  if(p.t === 'odd') return 'Check: does not start with 6-9';
+  return p.fixed ? 'Standardised' : 'OK';
+}
+
 /* ---------- lookup ---------- */
 function mode(arr){
   const c = {}; let best = '', n = 0;
@@ -386,7 +420,7 @@ function citiesChanged(){
 }
 
 /* ---------- state ---------- */
-const S = {fileName:'', wb:null, header:[], rows:[], pinCol:-1, parsed:[], results:new Map(), out:[], groups:[], cancel:false};
+const S = {fileName:'', wb:null, header:[], rows:[], pinCol:-1, phoneCol:-1, phones:[], parsed:[], results:new Map(), out:[], groups:[], cancel:false};
 
 /* ---------- file loading ---------- */
 async function handleFile(f){
@@ -415,11 +449,15 @@ function loadSheet(name){
   S.header = Array.from({length: width}, (_, i) => String(aoa[0][i] ?? '').trim() || `Column ${i + 1}`);
   S.rows = aoa.slice(1).map(r => { const x = r.slice(); while(x.length < width) x.push(''); return x; });
   S.pinCol = detectPinCol();
-  $('#colSel').innerHTML = S.header.map((h, i) => {
+  S.phoneCol = detectPhoneCol();
+  const colOpts = S.header.map((h, i) => {
     const sample = S.rows.map(r => r[i]).find(v => String(v).trim() !== '');
     return `<option value="${i}">${esc(h)}${sample !== undefined ? '  (e.g. ' + esc(String(sample).slice(0, 24)) + ')' : ''}</option>`;
   }).join('');
+  $('#colSel').innerHTML = colOpts;
   $('#colSel').value = String(S.pinCol);
+  $('#phoneSel').innerHTML = '<option value="-1">None, skip phone numbers</option>' + colOpts;
+  $('#phoneSel').value = String(S.phoneCol);
   $('#s2').classList.remove('hidden');
   recompute();
 }
@@ -437,6 +475,22 @@ function detectPinCol(){
   return best;
 }
 
+function detectPhoneCol(){
+  const sample = S.rows.slice(0, 300);
+  let best = -1, bestScore = 0;
+  S.header.forEach((h, c) => {
+    if(c === S.pinCol) return;
+    let valid = 0;
+    sample.forEach(r => { const p = extractPhone(r[c]); if(p.t === 'ok' || p.t === 'odd') valid++; });
+    const frac = valid / Math.max(sample.length, 1);
+    const named = /phone|mobile|\bmob\b|contact|whats\s?app|\bcell\b|\btel\b/i.test(h);
+    if(!valid || (!named && frac < 0.6)) return;
+    const score = frac + (named ? 1 : 0);
+    if(score > bestScore){ bestScore = score; best = c; }
+  });
+  return best;
+}
+
 function recompute(){
   S.pinCol = Number($('#colSel').value);
   S.parsed = S.rows.map(r => {
@@ -447,7 +501,14 @@ function recompute(){
   const none = S.parsed.filter(p => p.t === 'none').length;
   const bad = S.parsed.filter(p => p.t === 'bad').length;
   const uniq = new Set(S.parsed.filter(p => p.t === 'ok').map(p => p.pin)).size;
-  $('#cfgSummary').innerHTML = `<span class="num">${S.rows.length.toLocaleString()}</span> leads in the file. <span class="num">${none.toLocaleString()}</span> have no pincode and will be left out. <span class="num">${uniq.toLocaleString()}</span> different pincodes to look up${bad ? `, and <span class="num">${bad}</span> with a malformed pincode that will be flagged` : ''}.`;
+  S.phoneCol = Number($('#phoneSel').value);
+  if(S.phoneCol === S.pinCol){ S.phoneCol = -1; $('#phoneSel').value = '-1'; toast('That is the pincode column. Pick a different column for phone numbers.'); }
+  S.phones = S.phoneCol < 0 ? [] : S.rows.map(r => extractPhone(r[S.phoneCol]));
+  $('#optPhoneWrap').classList.toggle('hidden', S.phoneCol < 0);
+  const phFixed = S.phones.filter(p => (p.t === 'ok' || p.t === 'odd') && p.fixed).length;
+  const phFlag = S.phones.filter(p => p.t === 'bad' || p.t === 'odd' || p.multi).length;
+  const phoneNote = S.phoneCol < 0 ? '' : ` <span class="num">${phFixed.toLocaleString()}</span> phone numbers will be standardised to 10 digits${phFlag ? `, and <span class="num">${phFlag.toLocaleString()}</span> will be flagged to check` : ''}.`;
+  $('#cfgSummary').innerHTML = `<span class="num">${S.rows.length.toLocaleString()}</span> leads in the file. <span class="num">${none.toLocaleString()}</span> have no pincode and will be left out. <span class="num">${uniq.toLocaleString()}</span> different pincodes to look up${bad ? `, and <span class="num">${bad}</span> with a malformed pincode that will be flagged` : ''}.` + phoneNote;
 }
 
 /* ---------- lookup run ---------- */
@@ -523,9 +584,9 @@ function refresh(){
 
   // preview
   const shown = []; for(let i = 0; i < o.length && shown.length < 150; i++){ if(o[i].k !== 'none') shown.push(i); }
-  $('#preview').innerHTML = '<table><thead><tr><th>Row</th><th>Original</th><th>Corrected</th><th>Area</th><th>City</th><th>State</th><th>Serviceable</th><th>Status</th></tr></thead><tbody>' +
+  $('#preview').innerHTML = '<table><thead><tr><th>Row</th><th>Original</th><th>Corrected</th><th>Area</th><th>City</th><th>State</th><th>Serviceable</th><th>Status</th>' + (S.phoneCol >= 0 ? '<th>Phone</th><th>Phone (Clean)</th><th>Phone Status</th>' : '') + '</tr></thead><tbody>' +
     shown.map(i => { const x = o[i];
-      return `<tr><td class="num muted">${i + 2}</td><td class="num">${esc(String(S.rows[i][S.pinCol]))}</td><td class="num"><b>${esc(x.clean)}</b></td><td>${esc(x.area)}</td><td>${esc(x.city)}</td><td>${esc(x.state)}</td><td>${pill(x.svc)}</td><td class="muted">${esc(x.status)}</td></tr>`; }).join('') + '</tbody></table>';
+      return `<tr><td class="num muted">${i + 2}</td><td class="num">${esc(String(S.rows[i][S.pinCol]))}</td><td class="num"><b>${esc(x.clean)}</b></td><td>${esc(x.area)}</td><td>${esc(x.city)}</td><td>${esc(x.state)}</td><td>${pill(x.svc)}</td><td class="muted">${esc(x.status)}</td>${S.phoneCol >= 0 ? `<td class="num">${esc(String(S.rows[i][S.phoneCol]))}</td><td class="num"><b>${esc(S.phones[i].num || '')}</b></td><td class="muted">${esc(phoneStatus(S.phones[i]))}</td>` : ''}</tr>`; }).join('') + '</tbody></table>';
   $('#previewNote').textContent = inc.length > shown.length ? `Showing the first ${shown.length} of ${inc.length.toLocaleString()} leads. The download has all of them.` : '';
   $('#dlInfo').textContent = `${inc.length.toLocaleString()} leads will be in the result.`;
 }
@@ -547,15 +608,22 @@ function download(){
   const withAreas = $('#optAreas').checked, over = $('#optOver').checked;
   const newHead = ['Pincode (Clean)', 'Area', 'City / District', 'State', 'Serviceable', 'Pincode Status'];
   if(withAreas) newHead.splice(2, 0, 'All Areas');
+  const ph = S.phoneCol >= 0, phOver = ph && $('#optPhoneOver').checked;
+  const phHead = ['Phone (Clean)', 'Phone Status'];
+  if(ph) newHead.push(...phHead);
+  const phCells = i => [S.phones[i].num ? Number(S.phones[i].num) : '', phoneStatus(S.phones[i])];
+  const phApply = (row, i) => { if(phOver && S.phones[i].num) row[S.phoneCol] = Number(S.phones[i].num); };
   const head = [...S.header, ...newHead];
   const all = [], yes = [], no = [], chk = [], nopin = [];
   S.rows.forEach((r, i) => {
     const x = S.out[i];
-    if(x.k === 'none'){ nopin.push(r); return; }
+    if(x.k === 'none'){ const nr = r.slice(); phApply(nr, i); if(ph) nr.push(...phCells(i)); nopin.push(nr); return; }
     const row = r.slice();
     if(over && x.clean) row[S.pinCol] = Number(x.clean);
+    phApply(row, i);
     const add = [x.clean ? Number(x.clean) : '', x.area]; if(withAreas) add.push(x.all);
     add.push(x.city, x.state, x.svc, x.status);
+    if(ph) add.push(...phCells(i));
     const full = [...row, ...add];
     all.push(full);
     (x.svc === 'Yes' ? yes : x.svc === 'No' ? no : chk).push(full);
@@ -568,7 +636,7 @@ function download(){
     if(no.length)  XLSX.utils.book_append_sheet(wb, makeSheet([head, ...no]), 'Not Serviceable');
     if(chk.length) XLSX.utils.book_append_sheet(wb, makeSheet([head, ...chk]), 'Check Manually');
   }
-  if($('#optNoPin').checked && nopin.length) XLSX.utils.book_append_sheet(wb, makeSheet([S.header, ...nopin]), 'No Pincode');
+  if($('#optNoPin').checked && nopin.length) XLSX.utils.book_append_sheet(wb, makeSheet([ph ? [...S.header, ...phHead] : S.header, ...nopin]), 'No Pincode');
   const base = S.fileName.replace(/\.[^.]+$/, '') || 'leads';
   XLSX.writeFile(wb, `${base} - pincode checked.xlsx`, {compression:true});
   toast(`Downloaded ${all.length.toLocaleString()} leads.`);
@@ -618,6 +686,7 @@ $('#drop').addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
 $('#sheetSel').addEventListener('change', e => { S.results = new Map(); loadSheet(e.target.value); $('#s4').classList.add('hidden'); });
 $('#colSel').addEventListener('change', () => { recompute(); $('#s4').classList.add('hidden'); });
+$('#phoneSel').addEventListener('change', () => { recompute(); if(!$('#s4').classList.contains('hidden')) refresh(); });
 $('#goLookup').addEventListener('click', startLookup);
 $('#cancelLookup').addEventListener('click', () => { S.cancel = true; });
 $('#retryBtn').addEventListener('click', startLookup);

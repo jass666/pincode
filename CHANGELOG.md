@@ -4,6 +4,21 @@ All notable changes to Pincode Checker, newest first.
 
 ---
 
+## v1.7 - Phone numbers standardised to 10 digits
+
+**Date:** 10-12-2026
+
+- New Phone column picker in step 2. The phone column is found automatically (by header name like phone, mobile, contact or WhatsApp, else the column with the most valid numbers). Choose "None" to skip.
+- Country code and prefixes are stripped so every number is 10 digits: +91, 91, 0091, 091 and a leading 0. Spaces, hyphens, brackets and prefixes like "p:" (Meta lead exports) are removed too. Numbers stored as numbers, text or scientific notation also work.
+- The country code is only removed when exactly 10 digits remain, so a real number that starts with 91 (like 9198765432) is never cut.
+- When a cell holds several numbers (separated by / , ; or a new line), the first valid one is used and flagged.
+- Two columns are added to the download: Phone (Clean) and Phone Status (OK, Standardised, Multiple numbers first used, Invalid number, Check does not start with 6-9, No phone number). Leads on the No Pincode sheet get them as well.
+- New option "Replace the original phone column", off by default. The result preview shows Phone, Phone (Clean) and Phone Status, and the step 2 summary counts how many numbers will be standardised.
+
+Files Changed: index.html, CHANGELOG.md
+
+---
+
 ## v1.6 - Local places built in
 
 **Date:** 09-12-2026
